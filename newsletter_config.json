@@ -24,7 +24,8 @@
   "blackouts": [
     { "week_of": "2026-10-05", "reason": "No ORFE events scheduled" },
     { "week_of": "2026-10-19", "reason": "Fall break" },
-    { "week_of": "2026-11-23", "reason": "Thanksgiving" }
+    { "week_of": "2026-11-23", "reason": "Thanksgiving" },
+    { "start": "2026-12-14", "end": "2027-01-18", "reason": "Winter break; resumes for the first week of classes (2027-01-25)" }
   ],
 
   "max_weeks_lookahead": 60
