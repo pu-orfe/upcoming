@@ -14,6 +14,7 @@ from src.newsletter import (
     load_newsletter_config,
     parse_time,
     parse_weekday,
+    next_deadline_edition,
     upcoming_edition,
 )
 
@@ -315,3 +316,17 @@ def test_live_blackouts_are_week_start_mondays():
         assert blackout.start.weekday() == 0, f"{blackout.start} is not a Monday"
         assert blackout.end.weekday() == 0, f"{blackout.end} is not a Monday"
 
+
+
+def test_live_winter_break_resumes_with_first_week_of_classes():
+    """The newsletter breaks after the 2026-12-07 edition and returns for the
+    first week of spring classes. Once the 12-07 deadline passes, the watch must
+    target the 2027-01-25 edition, not an empty December or January week."""
+    cfg = load_newsletter_config(LIVE_CONFIG, env={})
+    tz = cfg.tzinfo()
+    after_last_fall_deadline = datetime(2026, 12, 1, 12, 1, tzinfo=tz)
+    edition = next_deadline_edition(cfg, after_last_fall_deadline)
+    assert edition.week_start == date(2027, 1, 25)
+    assert edition.deadline_at == datetime(2027, 1, 19, 12, 0, tzinfo=tz)
+    # The 12-07 edition already closed submissions; it must stay intact.
+    assert not cfg.is_blacked_out(date(2026, 12, 7))

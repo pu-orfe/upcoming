@@ -22,7 +22,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
 from urllib.error import HTTPError, URLError
@@ -121,6 +121,13 @@ class Digest:
     #: publish. Not necessarily `edition`: under --target auto or next-deadline this
     #: digest reports on the edition being submitted for, which is a week later.
     expected_variant_edition: str | None = None
+    #: When an empty coverage window starts to count as a failure: the earliest
+    #: reminder lead, or the deadline itself if no reminders are configured.
+    empty_guard_arms_at: datetime | None = None
+
+    @property
+    def empty_guard_armed(self) -> bool:
+        return self.due_milestone is not None
 
     @property
     def edition_id(self) -> str:
@@ -368,6 +375,7 @@ def collect_missing(
         due_milestone=milestone,
         variant_edition=variant_edition,
         expected_variant_edition=expected_variant_edition,
+        empty_guard_arms_at=edition.deadline_at - timedelta(hours=max(lead_hours, default=0)),
     )
 
 
@@ -640,6 +648,11 @@ def render_step_summary(digest: Digest | None, action: Action | None, *, error: 
         f"| Missing real titles | {len(digest.missing)} of {digest.total_in_window} in window |",
         f"| Milestone | {digest.due_milestone or 'none due'} |",
     ]
+    if digest.total_in_window == 0 and digest.empty_guard_arms_at is not None:
+        state = "armed" if digest.empty_guard_armed else "not yet armed"
+        lines.append(
+            f"| Empty-window guard | {state}; fails from {_local(digest.empty_guard_arms_at)} |"
+        )
     if action is not None:
         number = f"#{action.issue_number}" if action.issue_number else "—"
         lines.append(f"| Issue | {number} ({action.kind}: {action.reason}) |")
@@ -721,7 +734,20 @@ def main(argv: list[str] | None = None, *, transport: Transport | None = None) -
             cfg, events, now=now, target=ns.target, variant_edition=variant_edition
         )
 
-        if digest.total_in_window == 0 and not ns.allow_empty_window:
+        if (
+            digest.total_in_window == 0
+            and not ns.allow_empty_window
+            and not digest.empty_guard_armed
+        ):
+            # After a long recess the next edition's events are posted weeks
+            # later. Until the first reminder lead, report the gap but do not
+            # fail, and leave issues alone as the armed path does.
+            print(
+                f"no events yet in the {digest.edition_id} coverage window; this "
+                f"becomes a failure from {_local(digest.empty_guard_arms_at)}",
+                file=sys.stderr,
+            )
+        elif digest.total_in_window == 0 and not ns.allow_empty_window:
             # A wedged pipeline, a broken window filter and a timezone misread all
             # present as "no placeholders, all good". Refuse to call that success.
             code = EXIT_EMPTY_WINDOW

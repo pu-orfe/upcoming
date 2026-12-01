@@ -200,6 +200,39 @@ def test_allow_empty_window_downgrades_to_ok(capsys):
     assert "Events in window | 0" in out
 
 
+def test_empty_window_before_first_reminder_is_not_yet_a_failure(capsys):
+    """Over a long recess the next edition's events are posted weeks later. Until
+    the first reminder lead (72h) arms, an empty window is expected, not wedged."""
+    # Edition 2025-09-15: deadline 2025-09-09 12:00, so ~143h remain here.
+    code, transport = run(events=[], as_of="2025-09-03T13:00:00-04:00")
+    out = capsys.readouterr()
+    assert code == nmt.EXIT_OK
+    assert "Events in window | 0" in out.out
+    assert "2025-09-06 12:00" in out.out, "summary should say when the guard arms"
+    assert transport.writes == []
+
+
+def test_empty_window_fails_once_first_reminder_lead_is_reached(capsys):
+    # Exactly 72h before the 2025-09-09 12:00 deadline.
+    code, transport = run(events=[], as_of="2025-09-06T12:00:00-04:00")
+    assert code == nmt.EXIT_EMPTY_WINDOW
+    assert transport.writes == []
+
+
+def test_empty_window_without_reminders_fails_at_deadline(tmp_path, capsys):
+    cfg = json.loads(TEST_CONFIG.read_text())
+    cfg["defaults"]["reminders"] = {"lead_hours": []}
+    path = tmp_path / "newsletter_config.json"
+    path.write_text(json.dumps(cfg))
+    argv = ["--repo", REPO, "--source", "release:latest:events.json",
+            "--newsletter-config", str(path), "--target", "upcoming"]
+    early = nmt.main([*argv, "--as-of", "2025-09-08T12:00:00-04:00"],
+                     transport=FakeTransport(events=[]))
+    late = nmt.main([*argv, "--as-of", "2025-09-10T12:00:00-04:00"],
+                    transport=FakeTransport(events=[]))
+    assert (early, late) == (nmt.EXIT_OK, nmt.EXIT_EMPTY_WINDOW)
+
+
 def test_no_placeholders_and_no_issue_is_noop_but_reports_counts(capsys):
     clean = [event(f"in-{i}", f"2025-09-{15 + i}T12:15:00", placeholder=False) for i in range(7)]
     code, transport = run(events=clean)

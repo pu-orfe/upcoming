@@ -341,6 +341,13 @@ Exit codes: `0` reconciled · `1` deadline passed with placeholders remaining ·
 pipeline, a broken window filter and a timezone misread all otherwise present as "no
 placeholders, all good"; pass `--allow-empty-window` for a genuine recess.
 
+The empty-window check arms at the edition's earliest reminder lead (72h before the
+deadline in the live schedule), or at the deadline if no reminders are configured. Before
+then an empty window exits `0` and the summary's **Empty-window guard** row says when it
+will start failing. This covers a long break such as winter recess, whose blackout makes
+the next edition one whose events are not posted for weeks. Declare every recess week in
+`blackouts[]`; the guard still fails on any undeclared empty week once reminders begin.
+
 ## Tests
 
 ```bash
